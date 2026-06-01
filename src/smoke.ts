@@ -3,6 +3,8 @@
 import { loadDataset } from "./loader.js";
 import { rankCandidates, type Profile } from "./match.js";
 
+try { (process as unknown as { loadEnvFile?: (p?: string) => void }).loadEnvFile?.(); } catch { /* .env 없음 */ }
+
 async function main() {
   console.log("[smoke] 보조금24 데이터 적재 중(최대 5페이지×100)...");
   const ds = await loadDataset(5, 100);

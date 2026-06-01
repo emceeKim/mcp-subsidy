@@ -3,6 +3,9 @@
 import { serviceList, supportConditions, type Service, type Conditions } from "./gov24.js";
 import { db, T } from "./db.js";
 
+// 로컬 실행 시 .env 자동 로드 (Node 20.12+/24 내장). CI/Docker는 실제 env라 .env 없으면 조용히 무시.
+try { (process as unknown as { loadEnvFile?: (p?: string) => void }).loadEnvFile?.(); } catch { /* .env 없음 */ }
+
 const now = () => new Date().toISOString();
 
 function svcRow(s: Service) {
