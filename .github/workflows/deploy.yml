@@ -1,0 +1,24 @@
+name: deploy to fly
+on:
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      # 앱 secrets를 GitHub secrets에서 staging (앱이 이미 존재해야 함: 최초 1회 `flyctl apps create subsidy-mcp`)
+      - name: set fly secrets
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl secrets set --stage \
+            DATA_GO_KR_BOJOGUM_KEY="${{ secrets.DATA_GO_KR_BOJOGUM_KEY }}" \
+            DATA_GO_KR_BOKJIRO_KEY="${{ secrets.DATA_GO_KR_BOJOGUM_KEY }}" \
+            DATA_GO_KR_YOUTH_KEY="${{ secrets.DATA_GO_KR_BOJOGUM_KEY }}" \
+            SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
+            SUPABASE_SERVICE_ROLE_KEY="${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}"
+      - name: deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --remote-only
