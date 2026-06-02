@@ -1,10 +1,19 @@
 // 룰 기반 자격 매칭 — LLM 미사용 (실시간 비용 0)
 // 하드필터(연령·성별·소득) + 가점(특성·분야·지역) 으로 후보를 점수화.
-import { INCOME_BANDS, jaLabel } from "./codebook.js";
+import { INCOME_BANDS, jaLabel, TRAIT_KEYWORDS } from "./codebook.js";
 import type { Service, Conditions } from "./gov24.js";
 
 // 전국 단위 사업(지역 무관 적용) — 지역 하드필터에서 제외하고 항상 통과
 const NATIONAL_AGENCY = new Set(["중앙행정기관", "공공기관"]);
+
+// 인적 대상 플래그(성별·개인·가구·사업특성) 개수 — 많을수록 "대상 제한 없음(전체 대상)"
+function personFlagCount(cond: Conditions): number {
+  let n = 0;
+  for (const k of Object.keys(cond)) {
+    if (cond[k] === "Y" && /^JA(01|03|04|11|12)\d\d$/.test(k)) n++;
+  }
+  return n;
+}
 
 export interface Profile {
   age?: number;                 // 연령(연령대 대표값)
@@ -56,9 +65,18 @@ export function evaluate(svc: Service, cond: Conditions | undefined, p: Profile)
       score += 1;
     }
 
-    // --- 특성 가점 (임산부·소상공인 등 선언한 특성 일치) ---
+    // --- 특성 가점 (특화도 가중 + 이름/분야 부스트) ---
+    // 플래그만 보면 "전체 대상" 사업이 모든 특성에 걸리므로, ① 서비스명/분야에 특성 키워드가
+    // 있으면 강하게 부스트(진짜 타깃) ② 플래그가 잔뜩 박힌 사업은 가점 축소(오해 소지 근거 제거).
+    const pf = personFlagCount(cond);
+    const nameBlob = `${svc.서비스명 ?? ""} ${svc.서비스분야 ?? ""}`;
     for (const t of p.traits ?? []) {
-      if (cond[t] === "Y") { score += 3; reasons.push(`특성 일치: ${jaLabel(t)}`); }
+      if (cond[t] !== "Y") continue;
+      const kw = (TRAIT_KEYWORDS[t] ?? []).find((k) => nameBlob.includes(k));
+      if (kw) { score += 5; reasons.push(`특성 직접 대상: ${jaLabel(t)}(${kw})`); }
+      else if (pf <= 5) { score += 3; reasons.push(`특성 일치: ${jaLabel(t)}`); }
+      else if (pf <= 14) { score += 1.5; reasons.push(`특성 가능: ${jaLabel(t)}`); }
+      else { score += 0.3; } // 전체 대상 사업 — 약한 가점, 오해 소지 근거 생략
     }
   }
 

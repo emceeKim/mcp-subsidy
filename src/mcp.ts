@@ -2,9 +2,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { getDataset } from "./loader.js";
-import { rankCandidates, type Profile } from "./match.js";
+import { rankCandidates, type Profile, type Candidate } from "./match.js";
 import { TRAIT_PRESETS, INCOME_LABELS } from "./codebook.js";
 import { serviceDetail } from "./gov24.js";
+import { db, hasDb, T } from "./db.js";
 
 const DISCLAIMER =
   "※ 이 결과는 받을 가능성이 있는 '후보'이며 수혜 확정이 아닙니다. 정확한 자격은 신청 페이지에서 확인하세요.";
@@ -12,6 +13,21 @@ const DISCLAIMER =
 function toTraitCodes(labels?: string[]): string[] {
   if (!labels) return [];
   return labels.map((l) => TRAIT_PRESETS[l] ?? l).filter(Boolean);
+}
+
+// 익명 검색 수요 로그 — 개인정보 미수집, 비식별 구간만. 응답을 지연시키지 않는 fire-and-forget.
+function logSearch(
+  a: { age?: number; income?: number; gender?: string; region?: string; traits?: string[]; field?: string },
+  cands: Candidate[],
+): void {
+  if (!hasDb()) return;
+  void db().from(T.searches).insert({
+    age: a.age ?? null, income: a.income ?? null, gender: a.gender ?? null,
+    region: a.region ?? null, traits: a.traits ?? [], field: a.field ?? null,
+    result_count: cands.length,
+    top_service_ids: cands.slice(0, 5).map((c) => c.서비스ID),
+    source: "mcp",
+  }).then(() => {}, () => {}); // 실패해도 검색 응답에는 영향 없음
 }
 
 export function buildServer(): McpServer {
@@ -36,6 +52,7 @@ export function buildServer(): McpServer {
       };
       const ds = await getDataset();
       const cands = rankCandidates([...ds.svc.values()], ds.cond, profile, a.limit ?? 10);
+      logSearch(a, cands); // 익명 수요 로그 (비동기, 응답 비차단)
       if (cands.length === 0)
         return { content: [{ type: "text", text: `조건에 맞는 후보를 찾지 못했습니다. 특성/분야를 줄여보세요.\n${DISCLAIMER}` }] };
       const lines = cands.map((c, i) =>

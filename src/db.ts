@@ -20,4 +20,5 @@ export const T = {
   services: "subsidy_services",
   conditions: "subsidy_conditions",
   syncLog: "subsidy_sync_log",
+  searches: "subsidy_searches",
 } as const;
