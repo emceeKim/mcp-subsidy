@@ -3,6 +3,9 @@
 import { INCOME_BANDS, jaLabel } from "./codebook.js";
 import type { Service, Conditions } from "./gov24.js";
 
+// 전국 단위 사업(지역 무관 적용) — 지역 하드필터에서 제외하고 항상 통과
+const NATIONAL_AGENCY = new Set(["중앙행정기관", "공공기관"]);
+
 export interface Profile {
   age?: number;                 // 연령(연령대 대표값)
   income?: 0 | 1 | 2 | 3 | 4;   // 중위소득 구간 인덱스 (INCOME_BANDS)
@@ -63,10 +66,16 @@ export function evaluate(svc: Service, cond: Conditions | undefined, p: Profile)
   if (p.field && (svc.서비스분야 ?? "").includes(p.field)) {
     score += 2; reasons.push(`분야 일치: ${p.field}`);
   }
-  // --- 지역 가점 (소관기관명/접수기관 키워드) ---
+  // --- 지역 하드필터: 지자체 사업은 지역 일치 필수, 중앙/공공기관 사업은 전국이라 통과 ---
   if (p.region) {
-    const blob = `${svc.소관기관명 ?? ""} ${svc.접수기관 ?? ""}`;
-    if (blob.includes(p.region)) { score += 2; reasons.push(`지역 일치: ${p.region}`); }
+    const isLocal = !NATIONAL_AGENCY.has(svc.소관기관유형 ?? "");
+    if (isLocal) {
+      const blob = `${svc.소관기관명 ?? ""} ${svc.접수기관 ?? ""}`;
+      const root = p.region.slice(0, 2); // 도/광역 루트 (제주시→제주, 경기도→경기)
+      const hit = blob.includes(p.region) || (root.length === 2 && blob.includes(root));
+      if (!hit) return { eligible: false, score: 0, reasons: [`지역(${p.region}) 비대상`] };
+      score += 2; reasons.push(`지역 일치: ${p.region}`);
+    }
   }
 
   return { eligible: true, score, reasons };
