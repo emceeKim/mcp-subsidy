@@ -1,6 +1,6 @@
 {
   "name": "subsidy-mcp",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "보조금 안내 MCP — 개인정보 없이 구간 입력으로 받을 만한 정부 보조금 후보를 안내 (보조금24 gov24 v3 기반)",

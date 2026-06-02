@@ -31,7 +31,7 @@ function logSearch(
 }
 
 export function buildServer(): McpServer {
-  const server = new McpServer({ name: "subsidy-mcp", version: "0.1.0" });
+  const server = new McpServer({ name: "subsidy-mcp", version: "1.0.0" });
 
   server.tool(
     "search_subsidy",
