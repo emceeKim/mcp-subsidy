@@ -2,8 +2,8 @@
 FROM node:20-slim AS build
 WORKDIR /app
 COPY package*.json ./
-# lock 파일이 있으면 ci(재현성), 없으면 install로 폴백 → 배포 실패 방지
-RUN npm ci || npm install
+# package-lock.json에 고정된 버전만 설치 (맞지 않으면 빌드 실패)
+RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
@@ -13,7 +13,7 @@ FROM node:20-slim
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
-RUN npm ci --omit=dev || npm install --omit=dev
+RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 EXPOSE 8080
 CMD ["node", "dist/http.js"]

@@ -52,6 +52,8 @@ src/
   server.ts     MCP 서버 (search_subsidy / get_subsidy_detail / next_question / list_traits)
   smoke.ts      라이브 스모크 테스트
   match.test.ts 매칭 단위 검증
+  limits.ts     사용량 제한값·카운터·캐시
+test/           로컬 서버 통합 시험 (가짜 외부 API 사용, 실제 키 불필요)
 verify.mjs      의존성 없는 매칭 검증 (node verify.mjs) — 8/8 통과
 ```
 
@@ -95,9 +97,18 @@ claude mcp add --transport http subsidy https://subsidy-mcp.fly.dev/mcp
 | 도구 | 입력 | 출력 |
 |---|---|---|
 | `search_subsidy` | age, income(0~4), gender, traits[], field, region | 적합 후보 + 신청 바로가기(상세조회URL) |
-| `get_subsidy_detail` | 서비스ID | 지원내용·신청방법·구비서류·온라인신청URL |
+| `get_subsidy_detail` | service_id(서비스ID) | 지원내용·신청방법·구비서류·온라인신청URL |
 | `next_question` | 현재 입력 | 좁히기 위한 다음 질문 1개 |
 | `list_traits` | — | 특성 라벨↔JA코드 |
+
+## 사용 제한
+
+모두가 안정적으로 쓰도록 제한이 있습니다.
+
+- 요청: IP당 분당 60회. 넘으면 429로 답하며 1분 안에 풀립니다. 검색과 상세 조회는 이보다 적을 수 있습니다.
+- 입력: `field`·`region` 100자, `traits` 50개(각 50자), `service_id` 64자까지. `traits`는 `list_traits`에 나오는 값만 반영합니다.
+- 요청 본문은 32KB, 한 요청에 묶는 메시지는 5개까지입니다.
+- 상세 조회가 몰리면 저장된 기본 정보로 답할 수 있습니다.
 
 ## 데이터 / 코드북
 

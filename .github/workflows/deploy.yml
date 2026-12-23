@@ -1,24 +1,23 @@
 name: deploy to fly
+# 수동 실행 전용. 앱 비밀 값은 Fly에 이미 등록된 것을 그대로 쓰며 여기서 바꾸지 않는다.
 on:
   workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@master
-      # 앱 secrets를 GitHub secrets에서 staging (앱이 이미 존재해야 함: 최초 1회 `flyctl apps create subsidy-mcp`)
-      - name: set fly secrets
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+        with:
+          version: 0.5.40
+      - run: flyctl deploy --remote-only
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: |
-          flyctl secrets set --stage \
-            DATA_GO_KR_BOJOGUM_KEY="${{ secrets.DATA_GO_KR_BOJOGUM_KEY }}" \
-            DATA_GO_KR_BOKJIRO_KEY="${{ secrets.DATA_GO_KR_BOJOGUM_KEY }}" \
-            DATA_GO_KR_YOUTH_KEY="${{ secrets.DATA_GO_KR_BOJOGUM_KEY }}" \
-            SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
-            SUPABASE_SERVICE_ROLE_KEY="${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}"
-      - name: deploy
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: flyctl deploy --remote-only

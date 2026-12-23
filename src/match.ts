@@ -68,10 +68,10 @@ export function evaluate(svc: Service, cond: Conditions | undefined, p: Profile)
     // --- 특성 가점 (특화도 가중 + 이름/분야 부스트) ---
     // 플래그만 보면 "전체 대상" 사업이 모든 특성에 걸리므로, ① 서비스명/분야에 특성 키워드가
     // 있으면 강하게 부스트(진짜 타깃) ② 플래그가 잔뜩 박힌 사업은 가점 축소(오해 소지 근거 제거).
-    const pf = personFlagCount(cond);
-    const nameBlob = `${svc.서비스명 ?? ""} ${svc.서비스분야 ?? ""}`;
-    for (const t of p.traits ?? []) {
-      if (cond[t] !== "Y") continue;
+    const hits = (p.traits ?? []).filter((t) => cond[t] === "Y");
+    const pf = hits.length ? personFlagCount(cond) : 0;
+    const nameBlob = hits.length ? `${svc.서비스명 ?? ""} ${svc.서비스분야 ?? ""}` : "";
+    for (const t of hits) {
       const kw = (TRAIT_KEYWORDS[t] ?? []).find((k) => nameBlob.includes(k));
       if (kw) { score += 5; reasons.push(`특성 직접 대상: ${jaLabel(t)}(${kw})`); }
       else if (pf <= 5) { score += 3; reasons.push(`특성 일치: ${jaLabel(t)}`); }
@@ -105,24 +105,37 @@ export interface Candidate {
   상세조회URL?: string; score: number; reasons: string[];
 }
 
-// 서비스 목록 + 조건맵 + 프로필 → 적합 후보를 점수 내림차순으로 반환
+// 이름 비교는 String.prototype.localeCompare와 같은 기준
+const collator = new Intl.Collator();
+
+// 서비스 목록 + 조건맵 + 프로필 → 적합 후보를 점수 내림차순으로 반환 (점수가 같으면 이름순, 그다음 목록순)
+// 상위 limit건만 들고 가며 고른다. 결과는 전체를 정렬해 앞에서 자른 것과 같다.
 export function rankCandidates(
-  services: Service[],
+  services: Iterable<Service>,
   condById: Map<string, Conditions>,
   p: Profile,
   limit = 20,
 ): Candidate[] {
-  const out: Candidate[] = [];
+  const top: { s: Service; r: MatchResult }[] = [];
+  if (limit < 1) return [];
   for (const s of services) {
     const r = evaluate(s, condById.get(s.서비스ID), p);
     if (!r.eligible) continue;
-    out.push({
-      서비스ID: s.서비스ID, 서비스명: s.서비스명,
-      지원내용: s.지원내용, 지원유형: s.지원유형, 소관기관명: s.소관기관명,
-      서비스분야: s.서비스분야, 신청방법: s.신청방법, 신청기한: s.신청기한,
-      상세조회URL: s.상세조회URL, score: r.score, reasons: r.reasons,
-    });
+    const before = (x: { s: Service; r: MatchResult }) =>
+      r.score !== x.r.score ? r.score > x.r.score : collator.compare(s.서비스명, x.s.서비스명) < 0;
+    if (top.length === limit && !before(top[limit - 1])) continue;
+    let lo = 0, hi = top.length; // 같은 순위면 먼저 나온 것이 앞
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (before(top[mid])) hi = mid; else lo = mid + 1;
+    }
+    top.splice(lo, 0, { s, r });
+    if (top.length > limit) top.pop();
   }
-  out.sort((a, b) => b.score - a.score || a.서비스명.localeCompare(b.서비스명));
-  return out.slice(0, limit);
+  return top.map(({ s, r }) => ({
+    서비스ID: s.서비스ID, 서비스명: s.서비스명,
+    지원내용: s.지원내용, 지원유형: s.지원유형, 소관기관명: s.소관기관명,
+    서비스분야: s.서비스분야, 신청방법: s.신청방법, 신청기한: s.신청기한,
+    상세조회URL: s.상세조회URL, score: r.score, reasons: r.reasons,
+  }));
 }

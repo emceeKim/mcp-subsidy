@@ -32,7 +32,7 @@ export async function loadFromDb(): Promise<Dataset> {
   const cond = new Map<string, Conditions>();
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db().from(T.services).select("*").range(from, from + PAGE - 1);
+    const { data, error } = await db().from(T.services).select("*").order("service_id").range(from, from + PAGE - 1);
     if (error) throw new Error(`services select: ${error.message}`);
     for (const r of data as Record<string, unknown>[]) {
       svc.set(r.service_id as string, {
@@ -47,7 +47,7 @@ export async function loadFromDb(): Promise<Dataset> {
     if (data.length < PAGE) break;
   }
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db().from(T.conditions).select("*").range(from, from + PAGE - 1);
+    const { data, error } = await db().from(T.conditions).select("*").order("service_id").range(from, from + PAGE - 1);
     if (error) throw new Error(`conditions select: ${error.message}`);
     for (const r of data as Record<string, unknown>[]) {
       const c: Conditions = { 서비스ID: r.service_id as string, JA0110: r.age_min as number, JA0111: r.age_max as number };
@@ -59,11 +59,34 @@ export async function loadFromDb(): Promise<Dataset> {
   return { svc, cond, loadedAt: Date.now() };
 }
 
-// 서버용 캐시 (TTL 6시간) — DB 우선
+// 서버용 캐시 (TTL 6시간) — DB 우선. 동시 요청은 적재 한 번을 함께 기다린다.
+// 적재에 실패하면 이전 데이터로 답하고, 이전 데이터가 없으면 오류를 낸다. 어느 쪽이든 잠시 뒤에만 다시 시도한다.
 let _cache: Dataset | null = null;
+let _loading: Promise<Dataset> | null = null;
+let _retryAt = 0;
 const TTL = 6 * 60 * 60 * 1000;
+const RETRY = 15 * 1000;
+
+async function load(): Promise<Dataset> {
+  try {
+    const ds = hasDb() ? await loadFromDb() : await loadLive(10, 100);
+    if (ds.svc.size === 0) throw new Error("적재된 서비스가 없음");
+    return (_cache = ds);
+  } catch (e) {
+    _retryAt = Date.now() + RETRY;
+    console.error("[loader] 적재 실패:", (e as Error).message);
+    if (_cache) return _cache;
+    throw new Error("보조금 데이터를 준비하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+  } finally {
+    _loading = null;
+  }
+}
+
 export async function getDataset(): Promise<Dataset> {
   if (_cache && Date.now() - _cache.loadedAt < TTL) return _cache;
-  _cache = hasDb() ? await loadFromDb() : await loadLive(10, 100);
-  return _cache;
+  if (!_loading && Date.now() < _retryAt) {
+    if (_cache) return _cache;
+    throw new Error("보조금 데이터를 준비하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+  }
+  return (_loading ??= load());
 }
